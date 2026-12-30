@@ -889,6 +889,7 @@ async function renewSchedulerLease() {
     for (const job of scheduledJobs) job.stop();
     scheduledJobs = [];
     schedulerJobsRegistered = false;
+    worldBossSchedulesRegistered = false;
     console.error(`❌ Se perdió la llave de avisos; detuve los cron jobs para evitar duplicados: ${error.message}`);
     scheduleSchedulerRetry();
   }
@@ -1069,13 +1070,15 @@ function startScheduledJobs() {
   schedulerJobsRegistered = true;
   registerSchedules();
   registerWorldBossSchedules();
-  const priceAlertJob = cron.schedule("*/5 * * * *", () => void checkPriceAlerts(), {
+  const priceAlertJob = cron.schedule("*/5 * * * *", () => checkPriceAlerts(), {
     timezone: BOT_CONFIG.serverTimezone,
+    noOverlap: true,
   });
   scheduledJobs.push(priceAlertJob);
   void checkPriceAlerts();
-  const guildRankingJob = cron.schedule("*/5 * * * *", () => void updateGuildRanking(), {
+  const guildRankingJob = cron.schedule("*/5 * * * *", () => updateGuildRanking(), {
     timezone: BOT_CONFIG.serverTimezone,
+    noOverlap: true,
   });
   scheduledJobs.push(guildRankingJob);
   void updateGuildRanking();
@@ -1130,7 +1133,6 @@ function registerSchedules() {
         },
         {
           timezone: BOT_CONFIG.serverTimezone,
-          scheduled: true,
         }
       );
 
@@ -1221,7 +1223,7 @@ function registerWorldBossSchedules() {
     console.log(`  ✅ [World Boss] ${boss.name} → ${boss.cron} (${BOT_CONFIG.serverTimezone})`);
   }
 
-  const timerJob = cron.schedule("* * * * *", () => void checkWorldBossRespawns());
+  const timerJob = cron.schedule("* * * * *", () => checkWorldBossRespawns(), { noOverlap: true });
   scheduledJobs.push(timerJob);
   console.log("  ✅ [World Boss] Revisando temporizadores ingresados cada minuto.");
 
