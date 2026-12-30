@@ -2618,6 +2618,7 @@ async function handleSlashCommand(interaction) {
 // ─── Evento: Bot Listo ─────────────────────────────────────────────────────────
 client.once("clientReady", async (bot) => {
   clearInterval(startupWatchdog);
+  clearTimeout(gatewayProbeTimer);
   console.log(`\n${"=".repeat(50)}`);
   console.log(`  🤖 Bot conectado como: ${bot.user.tag}`);
   console.log(`  🧭 Instancia: ${hostname()} · proceso ${process.pid}`);
@@ -2871,6 +2872,29 @@ function safeDiscordError(error) {
   return message.split(TOKEN).join("[TOKEN OCULTO]");
 }
 
+async function probeDiscordGateway(label, authenticated) {
+  const started = Date.now();
+  try {
+    const headers = { "User-Agent": "DiscordBot (https://discord.com, 1.0)" };
+    if (authenticated) headers.Authorization = `Bot ${TOKEN.replace(/^(Bot|Bearer)\s*/i, "")}`;
+    const response = await fetch(
+      `https://discord.com/api/v10/gateway${authenticated ? "/bot" : ""}`,
+      { headers, signal: AbortSignal.timeout(12_000) },
+    );
+    console.log("[Diagnostico Discord]", label, "HTTP", response.status, Date.now() - started, "ms");
+    await response.body?.cancel().catch(() => {});
+  } catch (error) {
+    console.warn("[Diagnostico Discord]", label, "fallo:", error?.cause?.code || error?.name || "desconocido", Date.now() - started, "ms");
+  }
+}
+
+const gatewayProbeTimer = setTimeout(() => {
+  if (client.isReady()) return;
+  void probeDiscordGateway("gateway publico", false);
+  void probeDiscordGateway("gateway autenticado", true);
+}, 15_000);
+gatewayProbeTimer.unref();
+
 let discordStartupStage = "consultando gateway de Discord";
 
 const startupWatchdog = setInterval(() => {
@@ -2907,6 +2931,7 @@ client.on("shardReconnecting", (shardId) => {
 console.log("[Inicio] Conectando a Discord...");
 client.login(TOKEN).catch((error) => {
   clearInterval(startupWatchdog);
+  clearTimeout(gatewayProbeTimer);
   console.error("[Inicio] No se pudo iniciar sesion en Discord:", error?.code || "", safeDiscordError(error));
   client.destroy();
   process.exitCode = 1;
