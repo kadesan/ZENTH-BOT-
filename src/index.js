@@ -2842,11 +2842,25 @@ client.on("interactionCreate", (interaction) => {
     return;
   }
 
-  handleSlashCommand(interaction).catch(async (error) => {
-    console.error("❌ Error en comando slash:", error.message);
-    const response = { content: "No se pudo completar el comando. Inténtalo de nuevo.", ephemeral: true };
-    if (interaction.deferred || interaction.replied) await interaction.followUp(response).catch(() => {});
-    else await interaction.reply(response).catch(() => {});
+  if (!interaction.isChatInputCommand()) return;
+  const startedAt = Date.now();
+  console.log("[Comando] Recibido /" + interaction.commandName);
+  handleSlashCommand(interaction).then(async () => {
+    if (!interaction.deferred && !interaction.replied) {
+      console.warn("[Comando] Sin manejador para /" + interaction.commandName);
+      await interaction.reply({ content: "Este comando no esta disponible. Intenta /ayuda.", ephemeral: true });
+    }
+    console.log("[Comando] Respondido /" + interaction.commandName, Date.now() - startedAt, "ms");
+  }).catch(async (error) => {
+    console.error("[Comando] Error /" + interaction.commandName, error?.code || "", safeDiscordError(error), Date.now() - startedAt, "ms");
+    const response = { content: "No se pudo completar el comando. Intentalo de nuevo.", ephemeral: true };
+    try {
+      if (interaction.deferred && !interaction.replied) await interaction.editReply({ content: response.content });
+      else if (interaction.replied) await interaction.followUp(response);
+      else await interaction.reply(response);
+    } catch (replyError) {
+      console.error("[Comando] Fallo al responder /" + interaction.commandName, replyError?.code || "", safeDiscordError(replyError));
+    }
   });
 });
 
