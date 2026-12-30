@@ -2616,6 +2616,7 @@ async function handleSlashCommand(interaction) {
 
 // ─── Evento: Bot Listo ─────────────────────────────────────────────────────────
 client.once("clientReady", async (bot) => {
+  clearInterval(startupWatchdog);
   console.log(`\n${"=".repeat(50)}`);
   console.log(`  🤖 Bot conectado como: ${bot.user.tag}`);
   console.log(`  🧭 Instancia: ${hostname()} · proceso ${process.pid}`);
@@ -2864,4 +2865,35 @@ process.once("SIGTERM", () => void shutdownBot());
 
 // ─── Iniciar Bot ───────────────────────────────────────────────────────────────
 console.log("🚀 Iniciando AION 2 Events Bot...\n");
-client.login(TOKEN);
+function safeDiscordError(error) {
+  const message = String(error?.message || error || "Error desconocido");
+  return message.split(TOKEN).join("[TOKEN OCULTO]");
+}
+
+const startupWatchdog = setInterval(() => {
+  if (client.isReady()) {
+    clearInterval(startupWatchdog);
+    return;
+  }
+  console.warn("[Inicio] Discord aun no confirma clientReady. Estado WebSocket:", client.ws.status,
+    "Tiempo del proceso:", Math.round(process.uptime()), "s. Revisa la conexion del host a Discord.");
+}, 60_000);
+startupWatchdog.unref();
+
+client.on("shardError", (error, shardId) => {
+  console.error("[Discord] Error de shard", shardId, error?.code || "", safeDiscordError(error));
+});
+client.on("shardDisconnect", (event, shardId) => {
+  console.warn("[Discord] Shard desconectado", shardId, "codigo:", event?.code);
+});
+client.on("shardReconnecting", (shardId) => {
+  console.warn("[Discord] Reconectando shard", shardId);
+});
+
+console.log("[Inicio] Conectando a Discord...");
+client.login(TOKEN).catch((error) => {
+  clearInterval(startupWatchdog);
+  console.error("[Inicio] No se pudo iniciar sesion en Discord:", error?.code || "", safeDiscordError(error));
+  client.destroy();
+  process.exitCode = 1;
+});
