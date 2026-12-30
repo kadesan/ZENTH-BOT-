@@ -6,6 +6,7 @@
 import {
   Client,
   GatewayIntentBits,
+  Status,
   ActivityType,
   AttachmentBuilder,
   EmbedBuilder,
@@ -2870,15 +2871,28 @@ function safeDiscordError(error) {
   return message.split(TOKEN).join("[TOKEN OCULTO]");
 }
 
+let discordStartupStage = "consultando gateway de Discord";
+
 const startupWatchdog = setInterval(() => {
   if (client.isReady()) {
     clearInterval(startupWatchdog);
     return;
   }
-  console.warn("[Inicio] Discord aun no confirma clientReady. Estado WebSocket:", client.ws.status,
+  console.warn("[Inicio] Discord aun no confirma clientReady. Etapa:", discordStartupStage, "Estado WebSocket:", Status[client.ws.status] || client.ws.status,
     "Tiempo del proceso:", Math.round(process.uptime()), "s. Revisa la conexion del host a Discord.");
 }, 60_000);
 startupWatchdog.unref();
+
+client.on("debug", (message) => {
+  if (message.startsWith("[WS => Manager] Fetched Gateway Information")) {
+    discordStartupStage = "gateway obtenido, abriendo WebSocket";
+    console.log("[Inicio] Gateway de Discord obtenido. Abriendo WebSocket...");
+  }
+});
+client.on("shardReady", (shardId) => {
+  discordStartupStage = "shard conectado";
+  console.log("[Inicio] Shard listo:", shardId);
+});
 
 client.on("shardError", (error, shardId) => {
   console.error("[Discord] Error de shard", shardId, error?.code || "", safeDiscordError(error));
