@@ -117,6 +117,7 @@ const GROUP_ROLES = [
 
 // ─── Cliente de Discord ────────────────────────────────────────────────────────
 const client = new Client({
+  rest: { makeRequest: (url, options) => fetch(url, options) },
   intents: [
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMembers,
@@ -124,6 +125,12 @@ const client = new Client({
     GatewayIntentBits.GuildVoiceStates,
     GatewayIntentBits.MessageContent,   // ← necesario para leer message.content en v14
   ],
+});
+
+client.rest.on("response", (request, response) => {
+  if (request.path === "/gateway/bot") {
+    console.log("[Discord REST] /gateway/bot HTTP", response.status);
+  }
 });
 
 const SLASH_COMMANDS = [
